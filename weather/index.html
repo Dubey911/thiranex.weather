@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Dashboard</title>
+    <meta name="description" content="Real-time Weather Dashboard using JavaScript Fetch API and Open-Meteo.">
+
+    <style>
+        /* 1. THEME VARIABLES */
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --background: #eef4ff;
+            --surface: #ffffff;
+            --text: #172033;
+            --muted: #64748b;
+            --border: #dbe4f0;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --shadow: 0 20px 50px rgba(30, 64, 175, 0.12);
+            --radius: 16px;
+            --transition: 0.25s ease;
+        }
+
+        body.dark {
+            --background: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --border: #334155;
+            --shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+        }
+
+        /* 2. RESET & BASE */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            padding: 20px;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--background);
+            color: var(--text);
+            transition: background var(--transition), color var(--transition);
+        }
+        button, input { font: inherit; }
+        button { cursor: pointer; }
+
+        /* 3. ACCESSIBILITY */
+        .skip-link {
+            position: absolute; top: -100px; left: 10px; z-index: 1000;
+            padding: 10px 15px; background: #000; color: #fff; border-radius: 6px; text-decoration: none;
+        }
+        .skip-link:focus { top: 10px; }
+        :focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+        [hidden] { display: none !important; }
+
+        /* 4. LAYOUT */
+        .container { width: 100%; max-width: 900px; margin: 30px auto; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+        .brand h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); margin-bottom: 4px; }
+        .brand p { color: var(--muted); font-size: 0.95rem; }
+
+        .theme-button {
+            width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 50%;
+            background: var(--surface); color: var(--text); font-size: 1.2rem; transition: var(--transition);
+        }
+        .theme-button:hover { transform: rotate(15deg); border-color: var(--primary); }
+
+        /* 5. SEARCH FORM */
+        .search-card {
+            display: grid; grid-template-columns: 1fr auto; gap: 10px;
+            padding: 12px; background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 16px;
+        }
+        .search-input {
+            height: 48px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px;
+            background: var(--background); color: var(--text); outline: none;
+        }
+        .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
+        .search-button {
+            height: 48px; padding: 0 20px; border: none; border-radius: 10px;
+            background: var(--primary); color: #fff; font-weight: 700; transition: var(--transition);
+        }
+        .search-button:hover { background: var(--primary-dark); }
+
+        /* 6. STATUS & SPINNER */
+        .status { min-height: 24px; margin: 10px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
+        .status.error { color: var(--danger); font-weight: 600; }
+        .status.success { color: var(--success); }
+
+        .loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px; color: var(--muted); }
+        .spinner {
+            width: 22px; height: 22px; border: 3px solid var(--border);
+            border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* 7. DASHBOARD GRID */
+        .weather-dashboard { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px; margin-top: 16px; }
+
+        .current-weather {
+            padding: 28px; background: linear-gradient(145deg, var(--primary), var(--primary-dark));
+            color: #fff; border-radius: var(--radius); box-shadow: var(--shadow);
+            display: flex; flex-direction: column; justify-content: center;
+        }
+        .location { font-size: 1.4rem; font-weight: 700; }
+        .coordinates { opacity: 0.8; font-size: 0.8rem; margin-bottom: 20px; }
+        .weather-icon { font-size: 4rem; line-height: 1; }
+        .temperature { font-size: clamp(3.5rem, 8vw, 5rem); font-weight: 800; line-height: 1; margin: 8px 0; }
+        .condition { font-size: 1.15rem; font-weight: 500; }
+
+        .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .metric-card {
+            display: flex; flex-direction: column; justify-content: space-between;
+            padding: 18px; min-height: 120px; background: var(--surface);
+            border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+        }
+        .metric-icon { font-size: 1.5rem; }
+        .metric-label { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+        .metric-value { font-size: 1.5rem; font-weight: 800; }
+
+        .api-info { margin-top: 24px; text-align: center; color: var(--muted); font-size: 0.85rem; }
+
+        /* 8. RESPONSIVE */
+        @media (max-width: 768px) { .weather-dashboard { grid-template-columns: 1fr; } }
+        @media (max-width: 600px) {
+            body { padding: 12px; }
+            .container { margin: 15px auto; }
+            .search-card { grid-template-columns: 1fr; }
+            .search-button { width: 100%; }
+        }
+        @media (max-width: 420px) { .metrics { grid-template-columns: 1fr; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+</head>
+
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <main id="main-content" class="container">
+        <!-- Header -->
+        <header>
+            <div class="brand">
+                <h1>Weather Dashboard</h1>
+                <p>Search for real-time weather information by city.</p>
+            </div>
+            <button id="theme-button" class="theme-button" type="button" aria-label="Toggle dark mode">🌙</button>
+        </header>
+
+        <!-- Search Form -->
+        <form id="search-form" class="search-card">
+            <label for="city-input" class="sr-only">Enter city name</label>
+            <input id="city-input" class="search-input" type="text" placeholder="Enter city name (e.g. Lucknow, Tokyo)" autocomplete="off" required>
+            <button id="search-button" class="search-button" type="submit">Search Weather</button>
+        </form>
+
+        <!-- Status & Loading -->
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+        <div id="loading" class="loading" hidden>
+            <div class="spinner" aria-hidden="true"></div>
+            <span>Fetching weather data...</span>
+        </div>
+
+        <!-- Dashboard -->
+        <section id="weather-dashboard" class="weather-dashboard" aria-label="Current weather information" hidden>
+            <!-- Current Weather Card -->
+            <article class="current-weather">
+                <div id="location" class="location">--</div>
+                <div id="coordinates" class="coordinates">Coordinates: --</div>
+                <div id="weather-icon" class="weather-icon" aria-hidden="true">☀️</div>
+                <div id="temperature" class="temperature">--°</div>
+                <div id="condition" class="condition">--</div>
+            </article>
+
+            <!-- Metrics Grid -->
+            <div class="metrics">
+                <article class="metric-card">
+                    <div class="metric-icon" aria-hidden="true">💧</div>
+                    <div>
+                        <div class="metric-label">Humidity</div>
+                        <div id="humidity" class="metric-value">--%</div>
+                    </div>
+                </article>
+
+                <article class="metric-card">
+                    <div class="metric-icon" aria-hidden="true">💨</div>
+                    <div>
+                        <div class="metric-label">Wind Speed</div>
+                        <div id="wind-speed" class="metric-value">-- km/h</div>
+                    </div>
+                </article>
+
+                <article class="metric-card">
+                    <div class="metric-icon" aria-hidden="true">🧭</div>
+                    <div>
+                        <div class="metric-label">Wind Direction</div>
+                        <div id="wind-direction" class="metric-value">--°</div>
+                    </div>
+                </article>
+
+                <article class="metric-card">
+                    <div class="metric-icon" aria-hidden="true">🌡️</div>
+                    <div>
+                        <div class="metric-label">Weather Code</div>
+                        <div id="weather-code" class="metric-value">--</div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <div class="api-info">Weather data powered by Open-Meteo API.</div>
+    </main>
+
+    <!-- JavaScript -->
+    <script>
+        "use strict";
+
+        const GEOCODING_API = "https://geocoding-api.open-meteo.com/v1/search";
+        const WEATHER_API = "https://api.open-meteo.com/v1/forecast";
+
+        // DOM Elements
+        const form = document.getElementById("search-form");
+        const input = document.getElementById("city-input");
+        const searchBtn = document.getElementById("search-button");
+        const statusEl = document.getElementById("status");
+        const loadingEl = document.getElementById("loading");
+        const dashboard = document.getElementById("weather-dashboard");
+        const themeBtn = document.getElementById("theme-button");
+
+        // WMO Weather Code Mapping
+        const WMO_CODES = {
+            0: { desc: "Clear sky", icon: "☀️" },
+            1: { desc: "Mainly clear", icon: "🌤️" },
+            2: { desc: "Partly cloudy", icon: "⛅" },
+            3: { desc: "Overcast", icon: "☁️" },
+            45: { desc: "Fog", icon: "🌫️" },
+            48: { desc: "Depositing rime fog", icon: "🌫️" },
+            51: { desc: "Light drizzle", icon: "🌦️" },
+            53: { desc: "Moderate drizzle", icon: "🌦️" },
+            55: { desc: "Dense drizzle", icon: "🌧️" },
+            61: { desc: "Slight rain", icon: "🌦️" },
+            63: { desc: "Moderate rain", icon: "🌧️" },
+            65: { desc: "Heavy rain", icon: "🌧️" },
+            71: { desc: "Slight snow", icon: "🌨️" },
+            73: { desc: "Moderate snow", icon: "🌨️" },
+            75: { desc: "Heavy snow", icon: "❄️" },
+            77: { desc: "Snow grains", icon: "❄️" },
+            80: { desc: "Slight rain showers", icon: "🌦️" },
+            81: { desc: "Moderate rain showers", icon: "🌧️" },
+            82: { desc: "Violent rain showers", icon: "⛈️" },
+            85: { desc: "Slight snow showers", icon: "🌨️" },
+            86: { desc: "Heavy snow showers", icon: "❄️" },
+            95: { desc: "Thunderstorm", icon: "⛈️" },
+            96: { desc: "Thunderstorm with hail", icon: "⛈️" },
+            99: { desc: "Severe thunderstorm with hail", icon: "⛈️" }
+        };
+
+        const setStatus = (msg, type = "") => {
+            statusEl.textContent = msg;
+            statusEl.className = `status ${type}`.trim();
+        };
+
+        const setLoading = (isLoading) => {
+            loadingEl.hidden = !isLoading;
+            searchBtn.disabled = isLoading;
+            searchBtn.textContent = isLoading ? "Searching..." : "Search Weather";
+        };
+
+        // Fetch Coordinates by City Name
+        async function getCoordinates(city) {
+            const res = await fetch(`${GEOCODING_API}?name=${encodeURIComponent(city)}&count=1&language=en&format=json`);
+            if (!res.ok) throw new Error("Location service unavailable.");
+            const data = await res.json();
+            if (!data.results?.length) throw new Error(`City "${city}" not found.`);
+            return data.results[0];
+        }
+
+        // Fetch Weather by Latitude & Longitude
+        async function getWeather(lat, lon) {
+            const url = `${WEATHER_API}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m&timezone=auto`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("Weather service unavailable.");
+            const data = await res.json();
+            if (!data.current) throw new Error("No weather data found.");
+            return data;
+        }
+
+        // Render Data into DOM
+        function renderWeather(loc, weather) {
+            const { temperature_2m, relative_humidity_2m, wind_speed_10m, wind_direction_10m, weather_code } = weather.current;
+            const weatherInfo = WMO_CODES[weather_code] || { desc: "Unknown", icon: "🌡️" };
+
+            document.getElementById("location").textContent = `${loc.name}${loc.country ? `, ${loc.country}` : ""}`;
+            document.getElementById("coordinates").textContent = `Coordinates: ${loc.latitude.toFixed(2)}°, ${loc.longitude.toFixed(2)}°`;
+            document.getElementById("temperature").textContent = `${Math.round(temperature_2m)}°C`;
+            document.getElementById("condition").textContent = weatherInfo.desc;
+            document.getElementById("weather-icon").textContent = weatherInfo.icon;
+            document.getElementById("humidity").textContent = `${relative_humidity_2m}%`;
+            document.getElementById("wind-speed").textContent = `${wind_speed_10m} km/h`;
+            document.getElementById("wind-direction").textContent = `${wind_direction_10m}°`;
+            document.getElementById("weather-code").textContent = weather_code;
+
+            dashboard.hidden = false;
+        }
+
+        // Main Search Function
+        async function searchWeather(city) {
+            try {
+                setLoading(true);
+                setStatus("Finding city...");
+
+                const location = await getCoordinates(city);
+                setStatus("Fetching weather data...");
+
+                const weather = await getWeather(location.latitude, location.longitude);
+                renderWeather(location, weather);
+                setStatus(`Weather updated for ${location.name}.`, "success");
+            } catch (err) {
+                dashboard.hidden = true;
+                setStatus(err.message || "Failed to load weather.", "error");
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Form Submit Listener
+        form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const city = input.value.trim();
+            if (city) searchWeather(city);
+        });
+
+        // Theme Toggle (Dark / Light)
+        const setTheme = (isDark) => {
+            document.body.classList.toggle("dark", isDark);
+            themeBtn.textContent = isDark ? "☀️" : "🌙";
+            themeBtn.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} mode`);
+            localStorage.setItem("weather-theme", isDark ? "dark" : "light");
+        };
+
+        setTheme(localStorage.getItem("weather-theme") === "dark");
+        themeBtn.addEventListener("click", () => setTheme(!document.body.classList.contains("dark")));
+
+        // Initial Search
+        searchWeather("Lucknow");
+    </script>
+</body>
+</html>
